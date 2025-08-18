@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Finance Tracker - Savings Goals</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .card { border-radius: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .navbar { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .goal-card { border-left: 4px solid #28a745; }
+        .goal-card.completed { border-left-color: #28a745; }
+        .goal-card.overdue { border-left-color: #dc3545; }
+        .goal-card.active { border-left-color: #007bff; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/dashboard"><i class="fas fa-chart-line me-2"></i>Personal Finance Tracker</a>
+            <div class="navbar-nav ms-auto">
+                <a class="nav-link" href="/dashboard"><i class="fas fa-tachometer-alt me-1"></i>Dashboard</a>
+                <a class="nav-link" href="/transactions"><i class="fas fa-exchange-alt me-1"></i>Transactions</a>
+                <a class="nav-link" href="/budgets"><i class="fas fa-piggy-bank me-1"></i>Budgets</a>
+                <a class="nav-link active" href="/savings-goals"><i class="fas fa-bullseye me-1"></i>Savings Goals</a>
+                <a class="nav-link" href="/bank-accounts"><i class="fas fa-university me-1"></i>Bank Accounts</a>
+                <span class="navbar-text me-3">Welcome, <span th:text="${user.username}">User</span></span>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+        <div class="row">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2><i class="fas fa-bullseye me-2"></i>Savings Goals</h2>
+                    <div>
+                        <button class="btn btn-primary me-2" onclick="openAddGoalModal()">
+                            <i class="fas fa-plus me-1"></i>Add Goal
+                        </button>
+                        <button class="btn btn-outline-secondary" onclick="refreshGoals()">
+                            <i class="fas fa-sync-alt me-1"></i>Refresh
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-list me-2"></i>Goals Overview</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="goalsList"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-chart-pie me-2"></i>Goals Progress</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="goalsChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Goal Modal -->
+    <div class="modal fade" id="addGoalModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Add New Savings Goal</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="addGoalForm">
+                        <div class="mb-3">
+                            <label for="goalName" class="form-label">Goal Name</label>
+                            <input type="text" class="form-control" id="goalName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="description" class="form-label">Description</label>
+                            <textarea class="form-control" id="description" rows="3"></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="targetAmount" class="form-label">Target Amount ($)</label>
+                            <input type="number" class="form-control" id="targetAmount" step="0.01" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="targetDate" class="form-label">Target Date</label>
+                            <input type="date" class="form-control" id="targetDate" required>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="saveGoal()">Save Goal</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Amount Modal -->
+    <div class="modal fade" id="addAmountModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Add Amount to Goal</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="addAmountForm">
+                        <div class="mb-3">
+                            <label for="goalId" class="form-label">Goal</label>
+                            <input type="text" class="form-control" id="goalId" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label for="amount" class="form-label">Amount to Add ($)</label>
+                            <input type="number" class="form-control" id="amount" step="0.01" required>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="addAmountToGoal()">Add Amount</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const currentUser = '[[${user.username}]]';
+        let goalsChart = null;
+        let currentGoalId = null;
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            loadGoals();
+        });
+
+        function loadGoals() {
+            fetch(`/api/savings-goals/user/${currentUser}`)
+                .then(response => response.json())
+                .then(goals => {
+                    displayGoals(goals);
+                    updateGoalsChart(goals);
+                })
+                .catch(error => console.error('Error:', error));
+        }
+
+        function displayGoals(goals) {
+            const container = document.getElementById('goalsList');
+            
+            if (goals.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center text-muted py-4">
+                        <i class="fas fa-bullseye fa-3x mb-3"></i>
+                        <p>No savings goals set. Click "Add Goal" to get started!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = goals.map(goal => {
+                const percentageComplete = goal.percentageComplete;
+                const isOverdue = goal.isOverdue;
+                const isCompleted = goal.status === 'COMPLETED';
+                
+                let cardClass = 'goal-card';
+                let statusBadge = '';
+                
+                if (isCompleted) {
+                    cardClass += ' completed';
+                    statusBadge = '<span class="badge bg-success ms-2">Completed</span>';
+                } else if (isOverdue) {
+                    cardClass += ' overdue';
+                    statusBadge = '<span class="badge bg-danger ms-2">Overdue</span>';
+                } else {
+                    cardClass += ' active';
+                    statusBadge = '<span class="badge bg-primary ms-2">Active</span>';
+                }
+
+                const daysRemaining = Math.ceil((new Date(goal.targetDate) - new Date()) / (1000 * 60 * 60 * 24));
+                const timeText = isCompleted ? 'Goal achieved!' : 
+                               isOverdue ? `${Math.abs(daysRemaining)} days overdue` :
+                               `${daysRemaining} days remaining`;
+
+                return `
+                    <div class="card ${cardClass} mb-3">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div>
+                                    <h6 class="mb-1">${goal.name} ${statusBadge}</h6>
+                                    <p class="text-muted mb-1">${goal.description || 'No description'}</p>
+                                    <small class="text-muted">${timeText}</small>
+                                </div>
+                                <div class="text-end">
+                                    <div class="h5 mb-1">$${goal.currentAmount.toFixed(2)}</div>
+                                    <small class="text-muted">of $${goal.targetAmount.toFixed(2)}</small>
+                                </div>
+                            </div>
+                            <div class="progress mb-2">
+                                <div class="progress-bar ${isCompleted ? 'bg-success' : isOverdue ? 'bg-danger' : 'bg-primary'}" 
+                                     style="width: ${Math.min(percentageComplete, 100)}%"></div>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <small class="text-muted">
+                                    ${percentageComplete.toFixed(1)}% complete
+                                </small>
+                                <div>
+                                    ${!isCompleted ? `
+                                        <button class="btn btn-sm btn-outline-primary me-1" onclick="openAddAmountModal('${goal.id}', '${goal.name}')">
+                                            <i class="fas fa-plus me-1"></i>Add Amount
+                                        </button>
+                                    ` : ''}
+                                    <button class="btn btn-sm btn-outline-secondary" onclick="editGoal('${goal.id}')">
+                                        <i class="fas fa-edit me-1"></i>Edit
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateGoalsChart(goals) {
+            const ctx = document.getElementById('goalsChart').getContext('2d');
+            
+            if (goalsChart) {
+                goalsChart.destroy();
+            }
+
+            const labels = goals.map(g => g.name);
+            const currentData = goals.map(g => g.currentAmount);
+            const targetData = goals.map(g => g.targetAmount);
+
+            goalsChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: currentData,
+                        backgroundColor: [
+                            '#28a745',
+                            '#007bff',
+                            '#ffc107',
+                            '#dc3545',
+                            '#6f42c1',
+                            '#fd7e14'
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        function openAddGoalModal() {
+            const modal = new bootstrap.Modal(document.getElementById('addGoalModal'));
+            modal.show();
+        }
+
+        function openAddAmountModal(goalId, goalName) {
+            currentGoalId = goalId;
+            document.getElementById('goalId').value = goalName;
+            document.getElementById('amount').value = '';
+            
+            const modal = new bootstrap.Modal(document.getElementById('addAmountModal'));
+            modal.show();
+        }
+
+        function saveGoal() {
+            const formData = {
+                name: document.getElementById('goalName').value,
+                description: document.getElementById('description').value,
+                targetAmount: parseFloat(document.getElementById('targetAmount').value),
+                targetDate: document.getElementById('targetDate').value
+            };
+
+            fetch(`/api/savings-goals/user/${currentUser}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(formData)
+            })
+            .then(response => response.json())
+            .then(goal => {
+                bootstrap.Modal.getInstance(document.getElementById('addGoalModal')).hide();
+                document.getElementById('addGoalForm').reset();
+                loadGoals();
+            })
+            .catch(error => console.error('Error:', error));
+        }
+
+        function addAmountToGoal() {
+            const amount = parseFloat(document.getElementById('amount').value);
+            
+            fetch(`/api/savings-goals/${currentGoalId}/add-amount`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ amount: amount })
+            })
+            .then(response => response.json())
+            .then(goal => {
+                bootstrap.Modal.getInstance(document.getElementById('addAmountModal')).hide();
+                loadGoals();
+            })
+            .catch(error => console.error('Error:', error));
+        }
+
+        function editGoal(goalId) {
+            // This would open an edit modal - for now just refresh
+            loadGoals();
+        }
+
+        function refreshGoals() {
+            loadGoals();
+        }
+    </script>
+</body>
+</html>
